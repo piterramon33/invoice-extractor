@@ -1,0 +1,88 @@
+{
+  "seed": 2026,
+  "groups": {
+    "development layouts": {
+      "invoices": 48,
+      "readable": 45,
+      "field_accuracy": {
+        "vendor_name": 1.0,
+        "vendor_tax_id": 1.0,
+        "customer_name": 1.0,
+        "invoice_number": 1.0,
+        "invoice_date": 1.0,
+        "due_date": 1.0,
+        "currency": 1.0,
+        "subtotal": 1.0,
+        "discount": 1.0,
+        "tax_amount": 1.0,
+        "total": 1.0
+      },
+      "line_items_exact": 1.0,
+      "approved_without_a_person": 36,
+      "could_have_been_approved": 36,
+      "approved_with_an_error": [],
+      "bad_invoices_sent_to_review": "12 of 12"
+    },
+    "held-out layouts": {
+      "invoices": 32,
+      "readable": 30,
+      "field_accuracy": {
+        "vendor_name": 1.0,
+        "vendor_tax_id": 0.5,
+        "customer_name": 0.5,
+        "invoice_number": 0.533,
+        "invoice_date": 0.5,
+        "due_date": 0.5,
+        "currency": 1.0,
+        "subtotal": 0.5,
+        "discount": 0.867,
+        "tax_amount": 1.0,
+        "total": 1.0
+      },
+      "line_items_exact": 0.5,
+      "approved_without_a_person": 12,
+      "could_have_been_approved": 24,
+      "approved_with_an_error": [],
+      "bad_invoices_sent_to_review": "8 of 8"
+    }
+  },
+  "planted_errors": {
+    "digit in a line amount": {
+      "planted": 55,
+      "caught": 55
+    },
+    "digit in a quantity": {
+      "planted": 55,
+      "caught": 55
+    },
+    "digit in the total": {
+      "planted": 55,
+      "caught": 55
+    },
+    "line dropped": {
+      "planted": 55,
+      "caught": 55
+    },
+    "tax missed": {
+      "planted": 55,
+      "caught": 55
+    },
+    "thousands read as decimals": {
+      "planted": 55,
+      "caught": 55
+    },
+    "digit in the invoice number": {
+      "planted": 55,
+      "caught": 0
+    },
+    "digit in the invoice date": {
+      "planted": 55,
+      "caught": 0
+    }
+  },
+  "false_alarms_on_sound_data": 0,
+  "ms_per_invoice": {
+    "p50": 13.3,
+    "max": 2098.7
+  }
+}

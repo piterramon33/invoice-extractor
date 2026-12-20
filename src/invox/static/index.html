@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice review</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #777; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --warn-bg: #f59e0b1f; }
+  @media (prefers-color-scheme: dark) { :root { --muted: #a3a3a3; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; } }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0; }
+  header { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 19px; margin: 0 auto 0 0; }
+  h2 { font-size: 16px; margin: 18px 0 8px; }
+  main { display: grid; grid-template-columns: 330px 1fr; min-height: calc(100vh - 62px); }
+  #list { border-right: 1px solid var(--line); }
+  #list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 11px 20px; }
+  #list button[aria-current=true] { background: #8882; box-shadow: inset 3px 0 currentColor; }
+  #detail { padding: 18px 24px 60px; min-width: 0; }
+  button, input, .button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 7px 11px; }
+  button, .button { cursor: pointer; text-decoration: none; }
+  button.main { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+  :focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
+  .state { font-size: 13px; font-weight: 600; }
+  .approved { color: var(--ok); } .needs_review { color: var(--warn); } .rejected { color: var(--bad); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .issues { background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+  .issues ul { margin: 4px 0 0; padding-left: 20px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; }
+  label { display: block; font-size: 13px; color: var(--muted); }
+  label input { display: block; width: 100%; color: CanvasText; font-size: 15px; margin-top: 2px; }
+  label.flag input { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; }
+  th, td { padding: 4px 6px 4px 0; }
+  td input { width: 100%; min-width: 80px; } td:first-child input { min-width: 200px; }
+  .num { text-align: right; } .num input { text-align: right; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 20px 0; }
+  .actions input { flex: 1; min-width: 200px; }
+  #message { min-height: 22px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } #list { border-right: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Invoice review</h1>
+  <span id="counts" class="muted"></span>
+  <label class="button" style="color:inherit;font-size:15px" for="file">Upload invoice</label>
+  <input id="file" type="file" accept=".pdf,.png,.jpg,.jpeg" style="position:absolute;opacity:0;width:1px;height:1px;padding:0">
+  <a class="button" href="/export.csv">Export approved (CSV)</a>
+</header>
+<main>
+  <nav id="list" aria-label="Invoices"></nav>
+  <section id="detail" aria-live="polite"><p class="muted">Choose an invoice, or upload one.</p></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const STATES = { approved: "Approved", needs_review: "Needs review", rejected: "Rejected" };
+const FIELDS = { vendor_name: "Vendor", vendor_tax_id: "Vendor tax id", customer_name: "Customer", invoice_number: "Invoice number",
+  invoice_date: "Invoice date", due_date: "Due date", currency: "Currency", subtotal: "Subtotal", discount: "Discount",
+  tax_amount: "Tax", total: "Total" };
+const LINE = { description: "Description", quantity: "Quantity", unit_price: "Unit price", amount: "Amount" };
+let current = null;
+
+async function call(path, options) {
+  const response = await fetch(path, options);
+  const body = await response.json();
+  if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "The request was not accepted.");
+  return body;
+}
+const send = (path, method, body) => call(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+async function refresh() {
+  const rows = await call("/invoices");
+  const waiting = rows.filter(r => r.status === "needs_review").length;
+  $("counts").textContent = `${rows.length} invoices, ${waiting} waiting for review`;
+  rows.sort((a, b) => (b.status === "needs_review") - (a.status === "needs_review") || b.id - a.id);
+  $("list").replaceChildren(...rows.map(r => {
+    const button = el("button", { type: "button" },
+      el("div", {}, r.vendor_name || r.filename),
+      el("div", { className: "muted" }, `${r.invoice_number || "no number"} · ${r.total ?? "no total"} ${r.currency || ""}`),
+      el("div", { className: "state " + r.status }, STATES[r.status] + (r.status === "needs_review" ? ` (${r.issues})` : r.decided_by === "rules" ? " automatically" : "")));
+    button.setAttribute("aria-current", current?.id === r.id);
+    button.onclick = () => open(r.id);
+    return button;
+  }));
+}
+
+function collect() {
+  const changes = {};
+  for (const input of document.querySelectorAll("[data-field]")) {
+    const value = input.value.trim() || null;
+    if (value !== (current.data[input.dataset.field] ?? null)) changes[input.dataset.field] = value;
+  }
+  const lines = [...document.querySelectorAll("[data-line]")].map(row =>
+    Object.fromEntries([...row.querySelectorAll("input")].map(i => [i.dataset.key, i.value.trim() || (i.dataset.key === "description" ? "" : null)])));
+  if (JSON.stringify(lines) !== JSON.stringify(current.data.lines)) changes.lines = lines;
+  return changes;
+}
+
+function lineRow(line) {
+  return el("tr", {}, ...Object.keys(LINE).map(key => {
+    const input = el("input", { value: line[key] ?? "", ariaLabel: LINE[key] });
+    input.dataset.key = key;
+    return el("td", { className: key === "description" ? "" : "num" }, input);
+  }));
+}
+
+function show(row, note = "") {
+  current = row;
+  const flagged = new Set(row.issues.map(i => i.field));
+  const fields = el("div", { className: "fields" }, ...Object.entries(FIELDS).map(([key, name]) => {
+    const input = el("input", { value: row.data[key] ?? "" });
+    input.dataset.field = key;
+    return el("label", { className: flagged.has(key) ? "flag" : "" }, name, input);
+  }));
+  const body = el("tbody", {}, ...row.data.lines.map(lineRow));
+  [...body.children].forEach(tr => tr.dataset.line = "");
+  const table = el("div", { className: "scroll" }, el("table", {},
+    el("thead", {}, el("tr", {}, ...Object.entries(LINE).map(([k, v]) => el("th", { className: k === "description" ? "" : "num" }, v)))), body));
+  const add = el("button", { type: "button", onclick: () => { const tr = lineRow({}); tr.dataset.line = ""; body.append(tr); } }, "Add line");
+  const reason = el("input", { placeholder: "Reason (needed to approve with open issues)", ariaLabel: "Reason", maxLength: 500 });
+  const message = el("p", { id: "message", className: "muted" }, note);
+  const act = fn => async () => { try { await fn(); } catch (error) { message.textContent = error.message; } };
+  const decide = verb => act(async () => {
+    if (Object.keys(collect()).length) throw new Error("Save your corrections first.");
+    await send(`/invoices/${row.id}/${verb}`, "POST", { version: row.version, reason: reason.value });
+    await open(row.id);
+  });
+  const save = act(async () => {
+    const changes = collect();
+    if (!Object.keys(changes).length) throw new Error("Nothing to save.");
+    const saved = await send(`/invoices/${row.id}`, "PATCH", { version: row.version, changes });
+    await open(row.id, saved.issues.length ? "Saved. Some issues remain." : "Saved. Every check passes: you can approve it.");
+  });
+  const history = row.events.map(e => {
+    const what = e.action === "corrected"
+      ? Object.entries(e.detail).map(([k, v]) => k === "lines" ? "line items" : `${FIELDS[k]}: ${v.before ?? "empty"} → ${v.after ?? "empty"}`).join("; ")
+      : e.detail.reason || "";
+    return el("li", {}, `${e.at.slice(0, 16).replace("T", " ")} ${e.action}${what ? ": " + what : ""}`);
+  });
+  $("detail").replaceChildren(
+    el("div", { className: "actions", style: "margin-top:0" },
+      el("strong", { style: "font-size:18px" }, row.data.vendor_name || row.filename),
+      el("span", { className: "state " + row.status }, STATES[row.status]),
+      el("a", { className: "button", href: `/invoices/${row.id}/file`, target: "_blank", rel: "noopener" }, "Open original")),
+    el("div", { className: "muted" }, `${row.filename} · read by ${row.extractor === "none" ? "nobody yet" : row.extractor}`),
+    row.issues.length ? el("div", { className: "issues" }, el("strong", {}, "Why a person needs to look"),
+      el("ul", {}, ...row.issues.map(i => el("li", {}, i.message)))) : "",
+    el("h2", {}, "Data"), fields, el("h2", {}, "Line items"), table, add,
+    el("div", { className: "actions" }, el("button", { type: "button", onclick: save }, "Save corrections"), reason,
+      el("button", { type: "button", className: "main", onclick: decide("approve") }, "Approve"),
+      el("button", { type: "button", onclick: decide("reject") }, "Reject")),
+    message, el("h2", {}, "History"), el("ul", { className: "muted" }, ...history));
+}
+
+async function open(id, note) { show(await call(`/invoices/${id}`), note); await refresh(); }
+
+$("file").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const form = new FormData(); form.append("file", file);
+  try { const row = await call("/invoices", { method: "POST", body: form }); await open(row.id); }
+  catch (error) { $("detail").replaceChildren(el("p", {}, error.message)); }
+  event.target.value = "";
+});
+refresh();
+</script>
+</body>
+</html>

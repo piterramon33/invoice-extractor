@@ -55,7 +55,7 @@ def parse_amount(text: str, decimal_comma: bool | None = None) -> Decimal | None
         head, tail = number.rsplit(last, 1) if is_decimal else (number, "")
     else:
         head, tail = number, ""
-    if not _GROUPED.fullmatch(head):  # "5 100,20" or "1.23.456" is not one number
+    if not _GROUPED.fullmatch(head):  # "51 00,20" or "1.23.456" is not one number
         return None
     number = re.sub(r"\D", "", head) + (f".{tail}" if tail else "")
     try:

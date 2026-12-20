@@ -31,10 +31,10 @@ class Decision(BaseModel):
 
 
 def _summary(row: dict[str, Any]) -> dict[str, Any]:
-    data = row["data"]
+    data = row["data"].model_dump(mode="json")  # FastAPI would turn a bare Decimal into a float
     return {"id": row["id"], "filename": row["filename"], "status": row["status"], "decided_by": row["decided_by"],
-            "vendor_name": data.vendor_name, "invoice_number": data.invoice_number, "total": data.total,
-            "currency": data.currency, "issues": len(row["issues"])}
+            "vendor_name": data["vendor_name"], "invoice_number": data["invoice_number"], "total": data["total"],
+            "currency": data["currency"], "issues": len(row["issues"])}
 
 
 def csv_cell(value: Any) -> str:

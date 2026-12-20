@@ -256,3 +256,11 @@ def corpus(seed: int = 2026, clean: int = 10) -> list[Sample]:
         kinds = ["clean"] * clean + ["multipage", "wrong_total", "wrong_total", "missing_number", "injection", "scan"]
         samples += [make_sample(rng, layout, kind, index) for index, kind in enumerate(kinds)]
     return samples
+
+
+def demo() -> list[Sample]:
+    """A handful of invoices that show every outcome on the review page."""
+    by_name = {layout.name: layout for layout in DEV_LAYOUTS + HELDOUT_LAYOUTS}
+    wanted = [("classic_en", "clean"), ("factura_es", "clean"), ("stacked_en", "injection"), ("compact_uk", "clean"),
+              ("classic_en", "missing_number"), ("stacked_en", "scan"), ("factura_es", "wrong_total")]
+    return [make_sample(random.Random(f"demo-{i}"), by_name[name], kind, i) for i, (name, kind) in enumerate(wanted)]
