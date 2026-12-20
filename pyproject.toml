@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "invox"
+version = "0.1.0"
+description = "Invoice data extraction: PDF in, validated structured data out, doubtful invoices to a human review queue."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "piterramon33" }]
+requires-python = ">=3.11"
+keywords = ["invoice", "document-ai", "data-extraction", "fastapi", "human-in-the-loop"]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "pypdf>=5.0",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+# Reads scans and photos, and layouts the rules do not know.
+gemini = ["google-genai>=1"]
+# Generates the fictional invoices used by `invox eval` and the demo.
+samples = ["fpdf2>=2.8", "pillow>=10"]
+dev = ["pytest>=8.0", "httpx2>=2.0", "fpdf2>=2.8", "pillow>=10", "google-genai>=1"]
+
+[project.scripts]
+invox = "invox.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/invox"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
